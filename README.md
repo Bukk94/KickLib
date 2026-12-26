@@ -184,6 +184,25 @@ if (exchangeResults.IsSuccess)
 }
 ```
 
+When a refresh fails, the error says why. Only `TokenRejected` means that the user has to authorize your application again.
+
+```csharp
+if (exchangeResults.IsFailed)
+{
+    var error = exchangeResults.Errors.OfType<KickLibRefreshTokenError>().FirstOrDefault();
+    Console.WriteLine($"Reason: {error?.Reason}, OAuth error: {error?.ErrorCode}");
+}
+```
+
+The automatic refresh throws `KickLibRefreshTokenException`, which carries the same information.
+
+### Revoking a token
+
+```csharp
+// Revokes both the access token and the refresh token
+await authGenerator.RevokeRefreshTokenAsync(refreshToken, clientId, clientSecret);
+```
+
 ### Using API to get category details
 ```csharp
 var api = KickApi.Create();

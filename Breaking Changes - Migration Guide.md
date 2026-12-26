@@ -4,6 +4,7 @@ This document provides a guide for migrating from one (major/minor) version of t
 
 ## Table of Contents
 
+- [1.15.0 -> 1.16.0](#1150---1160)
 - [1.12.0 -> 1.13.0](#1120---1130)
 - [1.9.0 -> 1.10.0](#190---1100)
 - [1.6.x -> 1.7.0](#16x---170)
@@ -11,6 +12,15 @@ This document provides a guide for migrating from one (major/minor) version of t
 - [1.1.1 -> 1.2.0](#111---120)
 - [0.2.0 -> 1.0.0](#020---100)
 - [0.1.x -> 0.2.0](#01x---020)
+
+## 1.15.0 -> 1.16.0
+
+* `IKickOAuthGenerator` was extended with `RevokeAccessTokenAsync`, `RevokeRefreshTokenAsync` and `RevokeTokenAsync` overloads that take the client id and client secret.
+  * If you have custom implementation, you need to update it accordingly.
+* Kick now requires client credentials to revoke a token. The revoke methods without them are obsolete and Kick rejects them.
+  * To migrate, use the new overloads.
+* POST and PATCH requests are no longer retried on transient errors (network failures, 5xx and 408), as Kick may already have processed them.
+  * If you relied on those retries, retry in your own code where a repeated request is safe.
 
 ## 1.12.0 -> 1.13.0
 

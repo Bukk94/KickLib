@@ -4,6 +4,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.16.0](https://www.nuget.org/packages/KickLib/1.16.0) - [diff](https://github.com/Bukk94/KickLib/compare/v1.15.0...v1.16.0)
+### Added
+- A failed token refresh now says why: `RefreshFailureReason` (`TokenRejected`, `ClientRejected`, `Unavailable`, `UnexpectedResponse`) on `KickLibRefreshTokenException` and on the `KickLibRefreshTokenError` of the failed `Result`, together with the OAuth error code and description.
+- `KickTokenResponse.RefreshExpiresIn`.
+- `RevokeAccessTokenAsync`, `RevokeRefreshTokenAsync` and `RevokeTokenAsync` overloads taking the client id and client secret.
+### Changed
+- **POST and PATCH requests are no longer retried** on transient errors, as the server may already have processed them (for example a chat message would be sent twice).
+- Custom implementations of `IKickOAuthGenerator` must add the three new revoke overloads.
+- The revoke methods without client credentials are obsolete. Kick rejects them.
+### Fixed
+- Token revocation works again: Kick now requires the client credentials, and the hint parameter is named `token_type_hint`.
+- Requests rejected at the same time refresh the access token only once per `ApiSettings`.
+- A refresh response without a refresh token no longer clears the stored one.
+- A successful response of the token endpoint that is not a usable token now returns a failed `Result` instead of throwing a JSON exception or clearing the tokens.
+- The body of a successful token response is no longer copied into refresh error messages, so tokens do not end up in logs.
+- A successful revocation now returns `true` as its value.
+- A throwing `AccessTokenChanged` handler no longer loses the new refresh token.
+- Waiting for a refresh started by another request respects the request's `CancellationToken`.
+
 ## [1.15.0](https://www.nuget.org/packages/KickLib/1.15.0) - [diff](https://github.com/Bukk94/KickLib/compare/v1.14.1...v1.15.0)
 ### Added
 - Added .NET 11 (`net11.0`) target framework.

@@ -6,8 +6,8 @@
         <Nullable>enable</Nullable>
         <LangVersion>latest</LangVersion>
         <Authors>Bukk94</Authors>
-        <AssemblyVersion>1.15.0</AssemblyVersion>
-        <FileVersion>1.15.0</FileVersion>
+        <AssemblyVersion>1.16.0</AssemblyVersion>
+        <FileVersion>1.16.0</FileVersion>
     </PropertyGroup>
 
     <ItemGroup>

@@ -17,10 +17,10 @@
         <RepositoryUrl>https://github.com/Bukk94/KickLib</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageReleaseNotes>Added .NET 11 support</PackageReleaseNotes>
-        <Version>1.15.0</Version>
-        <AssemblyVersion>1.15.0</AssemblyVersion>
-        <FileVersion>1.15.0</FileVersion>
+        <PackageReleaseNotes>Reason of a failed token refresh, a single refresh for concurrent requests, no retries for POST and PATCH, fixed token revocation</PackageReleaseNotes>
+        <Version>1.16.0</Version>
+        <AssemblyVersion>1.16.0</AssemblyVersion>
+        <FileVersion>1.16.0</FileVersion>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
     </PropertyGroup>
 
