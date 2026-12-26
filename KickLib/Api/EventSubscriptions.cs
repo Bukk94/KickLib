@@ -132,7 +132,7 @@ public class EventSubscriptions : ApiBase, IEventSubscriptions
             result.WithError($"Missing scope: {KickScopes.EventsSubscribe}");
         }
         
-        if (result.Value?.Any(x => x.Error?.Contains("webhooks are not enabled for app") == true) == true)
+        if (result.ValueOrDefault?.Any(x => x.Error?.Contains("webhooks are not enabled for app") == true) == true)
         {
             result.WithError("Webhooks are not enabled for your app! Visit https://kick.com/settings/developer to enable them.");
         }
