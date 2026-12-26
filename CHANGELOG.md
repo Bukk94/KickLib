@@ -4,6 +4,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.16.1](https://www.nuget.org/packages/KickLib/1.16.1) - [diff](https://github.com/Bukk94/KickLib/compare/v1.16.0...v1.16.1)
+### Fixed
+- A refused event subscription (for example 401, 403 or 429) returns a failed `Result` instead of throwing `InvalidOperationException`.
+
 ## [1.16.0](https://www.nuget.org/packages/KickLib/1.16.0) - [diff](https://github.com/Bukk94/KickLib/compare/v1.15.0...v1.16.0)
 ### Added
 - A failed token refresh now says why: `RefreshFailureReason` (`TokenRejected`, `ClientRejected`, `Unavailable`, `UnexpectedResponse`) on `KickLibRefreshTokenException` and on the `KickLibRefreshTokenError` of the failed `Result`, together with the OAuth error code and description.
