@@ -86,7 +86,7 @@ public abstract class ApiBase
         var url = ConstructResourceUrl(urlPart, version, queryParams);
 
         var client = GetClient();
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(token))
         {
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -95,7 +95,8 @@ public abstract class ApiBase
         var response = await ExecuteRequestAsync(
             () => client.GetAsync(url, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
 
         var (data, error) = await ProcessResponseAsync(response, $"GET {url}").ConfigureAwait(false);
         if (data is null ||
@@ -146,10 +147,10 @@ public abstract class ApiBase
     {
         var url = ConstructResourceUrl(urlPart, version);
 
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return Result.Fail("Access token is missing.");
+            return Result.Fail(MissingTokenMessage(cancellationToken));
         }
         
         var client = GetClient();
@@ -165,7 +166,8 @@ public abstract class ApiBase
         var response = await ExecuteRequestAsync(
             () => client.PostAsync(url, payload, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
         
         var (data, error) = await ProcessResponseAsync(response, $"POST {url}").ConfigureAwait(false);
         if (data is null ||
@@ -196,10 +198,10 @@ public abstract class ApiBase
     {
         var url = ConstructResourceUrl(urlPart, version);
 
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return Result.Fail("Access token is missing.");
+            return Result.Fail(MissingTokenMessage(cancellationToken));
         }
         
         var client = GetClient();
@@ -211,7 +213,8 @@ public abstract class ApiBase
         var response = await ExecuteRequestAsync(
             () => client.PatchAsync(url, payload, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
         
         if (response is null)
         {
@@ -244,10 +247,10 @@ public abstract class ApiBase
     {
         var url = ConstructResourceUrl(urlPart, version);
 
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return Result.Fail("Access token is missing.");
+            return Result.Fail(MissingTokenMessage(cancellationToken));
         }
         
         var client = GetClient();
@@ -259,7 +262,8 @@ public abstract class ApiBase
         var response = await ExecuteRequestAsync(
             () => client.PatchAsync(url, payload, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
         
         var (data, error) = await ProcessResponseAsync(response, $"PATCH {url}").ConfigureAwait(false);
         if (data is null ||
@@ -301,10 +305,10 @@ public abstract class ApiBase
     {
         var url = ConstructResourceUrl(urlPart, version, queryParams);
 
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return Result.Fail("Access token is missing.");
+            return Result.Fail(MissingTokenMessage(cancellationToken));
         }
         
         var client = GetClient();
@@ -313,7 +317,8 @@ public abstract class ApiBase
         var response = await ExecuteRequestAsync(
             () => client.DeleteAsync(url, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
 
         if (response is null)
         {
@@ -346,10 +351,10 @@ public abstract class ApiBase
     {
         var url = ConstructResourceUrl(urlPart, version);
 
-        var token = await ResolveAccessTokenAsync(accessToken).ConfigureAwait(false);
+        var token = await ResolveAccessTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            return Result.Fail("Access token is missing.");
+            return Result.Fail(MissingTokenMessage(cancellationToken));
         }
 
         var client = GetClient();
@@ -368,7 +373,8 @@ public abstract class ApiBase
                 Content = payload
             }, cancellationToken),
             !string.IsNullOrWhiteSpace(accessToken),
-            client).ConfigureAwait(false);
+            client,
+            cancellationToken).ConfigureAwait(false);
 
         if (response is null)
         {
@@ -391,7 +397,8 @@ public abstract class ApiBase
     private async Task<HttpResponseMessage?> ExecuteRequestAsync(
         Func<Task<HttpResponseMessage>> requestFunc,
         bool usingExternalToken,
-        HttpClient client)
+        HttpClient client,
+        CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
@@ -406,7 +413,17 @@ public abstract class ApiBase
         if (response.StatusCode == HttpStatusCode.Unauthorized &&
             CanRefreshToken(usingExternalToken))
         {
-            var token = await RefreshAccessTokenAsync().ConfigureAwait(false);
+            var usedToken = client.DefaultRequestHeaders.Authorization?.Parameter;
+            string? token;
+            try
+            {
+                token = await RefreshAccessTokenAsync(usedToken, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return default;
+            }
+
             // Retry the call if we get new access token
             if (!string.IsNullOrWhiteSpace(token))
             {
@@ -444,13 +461,40 @@ public abstract class ApiBase
         return (data, null);
     }
     
-    private async Task<string?> RefreshAccessTokenAsync()
+    /// <summary>
+    ///     Refreshes the access token, one caller at a time.
+    /// </summary>
+    /// <param name="staleToken">
+    ///     The access token which no longer works. When the settings already hold a different one, another caller has
+    ///     refreshed it in the meantime and that one is returned.
+    /// </param>
+    private async Task<string?> RefreshAccessTokenAsync(string? staleToken, CancellationToken cancellationToken)
     {
         if (!_settings.CanRefreshToken)
         {
             return null;
         }
-        
+
+        await _settings.RefreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var currentToken = _settings.AccessToken;
+            if (!string.IsNullOrWhiteSpace(currentToken) &&
+                currentToken != staleToken)
+            {
+                return currentToken;
+            }
+
+            return await RequestNewAccessTokenAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _settings.RefreshGate.Release();
+        }
+    }
+
+    private async Task<string?> RequestNewAccessTokenAsync()
+    {
         var response = await _kickOAuthGenerator.RefreshAccessTokenAsync(
             _settings.RefreshToken!,
             _settings.ClientId!,
@@ -459,13 +503,29 @@ public abstract class ApiBase
         if (response.IsFailed)
         {
             var error = response.GetResponseError()!;
+            var message = "Failed to refresh access token: " + string.Join(",", response.Errors.Select(x => x.Message));
+
+            // A replaced OAuth generator may return a plain response error without a reason
+            if (error is not KickLibRefreshTokenError refreshError)
+            {
+                throw new KickLibRefreshTokenException(message, error.HttpResponseMessage);
+            }
+
             throw new KickLibRefreshTokenException(
-                "Failed to refresh access token: " + string.Join(",", response.Errors.Select(x => x.Message)),
-                error.HttpResponseMessage);
+                message,
+                refreshError.HttpResponseMessage,
+                refreshError.Reason,
+                refreshError.ErrorCode,
+                refreshError.ErrorDescription);
         }
         
+        // The refresh token first, so that a failing AccessTokenChanged handler cannot lose the new one
+        if (!string.IsNullOrWhiteSpace(response.Value.RefreshToken))
+        {
+            _settings.RefreshToken = response.Value.RefreshToken;
+        }
+
         _settings.AccessToken = response.Value.AccessToken;
-        _settings.RefreshToken = response.Value.RefreshToken;
         _logger.LogInformation("Access token refreshed successfully.");
         
         return response.Value.AccessToken;
@@ -483,7 +543,14 @@ public abstract class ApiBase
         return !string.IsNullOrWhiteSpace(_settings.RefreshToken);
     }
     
-    private async Task<string?> ResolveAccessTokenAsync(string? accessToken)
+    private static string MissingTokenMessage(CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? "Request was cancelled via CancellationToken."
+            : "Access token is missing.";
+    }
+
+    private async Task<string?> ResolveAccessTokenAsync(string? accessToken, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
@@ -497,7 +564,14 @@ public abstract class ApiBase
             return _settings.AccessToken;
         }
 
-        return await RefreshAccessTokenAsync().ConfigureAwait(false);
+        try
+        {
+            return await RefreshAccessTokenAsync(null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private static Result HandleErrorResponse(HttpResponseMessage response, string data, string targetUrl, string? message = null)

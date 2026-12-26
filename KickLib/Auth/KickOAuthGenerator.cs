@@ -1,8 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using KickLib.Exceptions;
 using KickLib.Models.Errors;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace KickLib.Auth;
 
@@ -280,14 +283,65 @@ public class KickOAuthGenerator : IKickOAuthGenerator
         {
             var errorMessage =
                 $"RefreshAccessTokenAsync call returned non-Ok response. Reason: {response.ReasonPhrase}. Status: {response.StatusCode}. Data: {message}";
-            return Result.Fail(errorMessage).WithError(new KickLibHttpResponseError(errorMessage, response));
+            return RefreshFailure(errorMessage, response, message);
         }
 
-        var deserializeResponse = JsonConvert.DeserializeObject<KickTokenResponse>(message);
-        return deserializeResponse is not null 
+        KickTokenResponse? deserializeResponse;
+        try
+        {
+            deserializeResponse = JsonConvert.DeserializeObject<KickTokenResponse>(message);
+        }
+        catch (JsonException)
+        {
+            deserializeResponse = null;
+        }
+
+        return deserializeResponse is not null && !string.IsNullOrWhiteSpace(deserializeResponse.AccessToken)
             ? Result.Ok(deserializeResponse) 
-            : Result.Fail("Refresh token failed due to deserialization issue. Payload: " + message)
-                .WithError(new KickLibHttpResponseError(message, response));
+            // The body of a successful response can hold live tokens, so it stays out of the message, which gets logged
+            : RefreshFailure("Refresh token failed: the successful response is not a usable token.", response, message);
+    }
+
+    private static Result RefreshFailure(string message, HttpResponseMessage response, string body)
+    {
+        string? errorCode = null;
+        string? errorDescription = null;
+        try
+        {
+            var json = JObject.Parse(body);
+            errorCode = (json["error"] as JValue)?.Value?.ToString();
+            errorDescription = (json["error_description"] as JValue)?.Value?.ToString();
+        }
+        catch (JsonException)
+        {
+            // The body is not a JSON object (empty, or an error page of a proxy), so there is nothing to read
+        }
+
+        var error = new KickLibRefreshTokenError(
+            message,
+            response,
+            GetFailureReason(response.StatusCode, errorCode),
+            errorCode,
+            errorDescription);
+
+        return Result.Fail(message).WithError(error);
+    }
+
+    private static RefreshFailureReason GetFailureReason(HttpStatusCode status, string? errorCode)
+    {
+        if ((int)status == 429 || (int)status >= 500)
+        {
+            return RefreshFailureReason.Unavailable;
+        }
+
+        if (errorCode is "invalid_client" or "unauthorized_client")
+        {
+            return RefreshFailureReason.ClientRejected;
+        }
+
+        return status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+            ? RefreshFailureReason.TokenRejected
+            : RefreshFailureReason.UnexpectedResponse;
     }
 
     /// <summary>
@@ -295,14 +349,16 @@ public class KickOAuthGenerator : IKickOAuthGenerator
     /// </summary>
     /// <param name="tokenToRevoke">Access token to revoke.</param>
     /// <returns>Returns true if successfully revoked.</returns>
-    public Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke) => RevokeTokenAsync(tokenToRevoke, true);
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
+    public Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke) => SendRevokeAsync(tokenToRevoke, true, null);
     
     /// <summary>
     ///     Revoke Refresh token.
     /// </summary>
     /// <param name="tokenToRevoke">Refresh token to revoke.</param>
     /// <returns>Returns true if successfully revoked.</returns>
-    public Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke) => RevokeTokenAsync(tokenToRevoke, false);
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
+    public Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke) => SendRevokeAsync(tokenToRevoke, false, null);
     
     /// <summary>
     ///     Revoke access/refresh token.
@@ -310,9 +366,40 @@ public class KickOAuthGenerator : IKickOAuthGenerator
     /// <param name="tokenToRevoke">Token to revoke.</param>
     /// <param name="isAccessToken">Is passed token an Access Token?</param>
     /// <returns>Returns true if successfully revoked.</returns>
-    public async Task<Result<bool>> RevokeTokenAsync(
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
+    public Task<Result<bool>> RevokeTokenAsync(
         string tokenToRevoke,
-        bool isAccessToken)
+        bool isAccessToken) => SendRevokeAsync(tokenToRevoke, isAccessToken, null);
+
+    /// <inheritdoc />
+    public Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke, string clientId, string clientSecret) =>
+        RevokeTokenAsync(tokenToRevoke, true, clientId, clientSecret);
+
+    /// <inheritdoc />
+    public Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke, string clientId, string clientSecret) =>
+        RevokeTokenAsync(tokenToRevoke, false, clientId, clientSecret);
+
+    /// <inheritdoc />
+    public Task<Result<bool>> RevokeTokenAsync(string tokenToRevoke, bool isAccessToken, string clientId, string clientSecret)
+    {
+        if (string.IsNullOrEmpty(clientId))
+        {
+            throw new ArgumentException("Client ID cannot be null or empty.", nameof(clientId));
+        }
+        if (string.IsNullOrEmpty(clientSecret))
+        {
+            throw new ArgumentException("Client secret cannot be null or empty.", nameof(clientSecret));
+        }
+
+        var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{clientId}:{clientSecret}"));
+
+        return SendRevokeAsync(tokenToRevoke, isAccessToken, new AuthenticationHeaderValue("Basic", credentials));
+    }
+
+    private async Task<Result<bool>> SendRevokeAsync(
+        string tokenToRevoke,
+        bool isAccessToken,
+        AuthenticationHeaderValue? authorization)
     {
         if (string.IsNullOrEmpty(tokenToRevoke))
         {
@@ -322,20 +409,22 @@ public class KickOAuthGenerator : IKickOAuthGenerator
         var client = GetClient();
 
         var hintType = isAccessToken ? "access_token" : "refresh_token";
-        var data = new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("token", tokenToRevoke),
-            new KeyValuePair<string, string>("token_hint_type", hintType)
-        ]);
+        using var request = new HttpRequestMessage(HttpMethod.Post, RevokeTokenUrl)
+        {
+            Content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>("token", tokenToRevoke),
+                new KeyValuePair<string, string>("token_type_hint", hintType)
+            ])
+        };
+        request.Headers.Authorization = authorization;
 
-        var response = await client.PostAsync(
-            RevokeTokenUrl,
-            data).ConfigureAwait(false);
+        var response = await client.SendAsync(request).ConfigureAwait(false);
 
         var message = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
         return response.StatusCode == HttpStatusCode.OK
-            ? Result.Ok()
+            ? Result.Ok(true)
             : Result.Fail(message);
     }
 

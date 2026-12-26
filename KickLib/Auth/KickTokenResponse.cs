@@ -35,5 +35,12 @@ namespace KickLib.Auth
         /// </summary>
         [JsonProperty("expires_in")]
         public int ExpiresIn { get; set; }
+
+        /// <summary>
+        ///     Lifetime of the refresh token in seconds. Null when Kick does not send it.
+        /// </summary>
+        [JsonProperty("refresh_expires_in")]
+        [JsonConverter(typeof(OptionalSecondsConverter))]
+        public int? RefreshExpiresIn { get; set; }
     }
 }

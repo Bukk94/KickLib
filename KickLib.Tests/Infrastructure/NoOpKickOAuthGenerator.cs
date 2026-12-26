@@ -29,4 +29,13 @@ internal class NoOpKickOAuthGenerator : IKickOAuthGenerator
 
     public Task<Result<bool>> RevokeTokenAsync(string tokenToRevoke, bool isAccessToken)
         => throw new NotSupportedException();
+
+    public Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke, string clientId, string clientSecret)
+        => throw new NotSupportedException();
+
+    public Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke, string clientId, string clientSecret)
+        => throw new NotSupportedException();
+
+    public Task<Result<bool>> RevokeTokenAsync(string tokenToRevoke, bool isAccessToken, string clientId, string clientSecret)
+        => throw new NotSupportedException();
 }

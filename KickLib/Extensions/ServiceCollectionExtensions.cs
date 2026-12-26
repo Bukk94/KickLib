@@ -2,6 +2,7 @@ using KickLib;
 using KickLib.Api.Interfaces;
 using KickLib.Auth;
 using Polly;
+using Polly.Extensions.Http;
 
 // ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
@@ -18,6 +19,11 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </summary>
         public static IServiceCollection AddKickLib(this IServiceCollection services)
         {
+            var retry = HttpPolicyExtensions
+                .HandleTransientHttpError()
+                .WaitAndRetryAsync(3, attempt => TimeSpan.FromMilliseconds(200 * attempt));
+            var noRetry = Policy.NoOpAsync<HttpResponseMessage>();
+
             return services
                 .AddHttpClient(HttpConstants.HttpClientName)
 #if NET8_0_OR_GREATER
@@ -26,7 +32,10 @@ namespace Microsoft.Extensions.DependencyInjection
                     PooledConnectionLifetime = TimeSpan.FromMinutes(5)
                 })
 #endif
-                .AddTransientHttpErrorPolicy(policy => policy.WaitAndRetryAsync(3, retry => TimeSpan.FromMilliseconds(200 * retry)))
+                // POST and PATCH are not idempotent: the server may have processed a request that looks failed
+                .AddPolicyHandler(request => request.Method == HttpMethod.Post || request.Method.Method == "PATCH"
+                    ? noRetry
+                    : retry)
                 .Services
                 .AddScoped<IKickApi, KickApi>()
                 .AddScoped<ApiSettings>(_ => ApiSettings.Default)

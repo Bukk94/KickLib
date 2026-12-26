@@ -13,15 +13,26 @@ public class ApiSettings
     /// <summary>
     ///     Fires when access token changes.
     /// </summary>
+    /// <remarks>
+    ///     Handlers can run while the token is being refreshed, so they must not block on another API call.
+    /// </remarks>
     public event EventHandler<TokenChangedEventArgs>? AccessTokenChanged;
     
     /// <summary>
     ///     Fires when refresh token changes.
     /// </summary>
+    /// <remarks>
+    ///     Handlers can run while the token is being refreshed, so they must not block on another API call.
+    /// </remarks>
     public event EventHandler<TokenChangedEventArgs>? RefreshTokenChanged;
 
     private string? _accessToken;
     private string? _refreshToken;
+
+    /// <summary>
+    ///     Lets only one caller at a time refresh the tokens of these settings.
+    /// </summary>
+    internal SemaphoreSlim RefreshGate { get; } = new(1, 1);
 
     /// <summary>
     ///     The access token (Bearer) used for API requests.

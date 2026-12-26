@@ -52,6 +52,7 @@ public interface IKickOAuthGenerator
     /// </summary>
     /// <param name="tokenToRevoke">Access token to revoke.</param>
     /// <returns>Returns true if successfully revoked.</returns>
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
     Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke);
 
     /// <summary>
@@ -59,6 +60,7 @@ public interface IKickOAuthGenerator
     /// </summary>
     /// <param name="tokenToRevoke">Refresh token to revoke.</param>
     /// <returns>Returns true if successfully revoked.</returns>
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
     Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke);
 
     /// <summary>
@@ -67,5 +69,34 @@ public interface IKickOAuthGenerator
     /// <param name="tokenToRevoke">Token to revoke.</param>
     /// <param name="isAccessToken">True if token is an access token.</param>
     /// <returns>Returns true if successfully revoked.</returns>
+    [Obsolete("Kick requires client credentials to revoke a token. Use the overload with clientId and clientSecret.")]
     Task<Result<bool>> RevokeTokenAsync(string tokenToRevoke, bool isAccessToken);
+
+    /// <summary>
+    ///     Revoke Access Token. Kick revokes the refresh token of the same grant too.
+    /// </summary>
+    /// <param name="tokenToRevoke">Access token to revoke.</param>
+    /// <param name="clientId">App Client ID.</param>
+    /// <param name="clientSecret">App secret.</param>
+    /// <returns>Returns success if revoked, or if the token did not exist.</returns>
+    Task<Result<bool>> RevokeAccessTokenAsync(string tokenToRevoke, string clientId, string clientSecret);
+
+    /// <summary>
+    ///     Revoke Refresh token. Kick revokes the access token of the same grant too.
+    /// </summary>
+    /// <param name="tokenToRevoke">Refresh token to revoke.</param>
+    /// <param name="clientId">App Client ID.</param>
+    /// <param name="clientSecret">App secret.</param>
+    /// <returns>Returns success if revoked, or if the token did not exist.</returns>
+    Task<Result<bool>> RevokeRefreshTokenAsync(string tokenToRevoke, string clientId, string clientSecret);
+
+    /// <summary>
+    ///     Revoke access/refresh token. Kick revokes both tokens of the grant.
+    /// </summary>
+    /// <param name="tokenToRevoke">Token to revoke.</param>
+    /// <param name="isAccessToken">True if token is an access token.</param>
+    /// <param name="clientId">App Client ID.</param>
+    /// <param name="clientSecret">App secret.</param>
+    /// <returns>Returns success if revoked, or if the token did not exist.</returns>
+    Task<Result<bool>> RevokeTokenAsync(string tokenToRevoke, bool isAccessToken, string clientId, string clientSecret);
 }
